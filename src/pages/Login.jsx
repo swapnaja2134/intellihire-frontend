@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { Cpu } from 'lucide-react';
+import { Cpu, Eye, EyeOff } from 'lucide-react';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8081/api';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -20,10 +21,17 @@ export default function Login() {
       const res = await axios.post(`${API_BASE}/auth/login`, { email, password });
       if (res.data.token) {
         localStorage.setItem('jwt_token', res.data.token);
+        if (res.data.fullName) {
+          localStorage.setItem('recruiter_name', res.data.fullName);
+        }
         navigate('/');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid email or password');
+      if (err.response?.status === 401) {
+        setError('Invalid email or password. Please check your credentials.');
+      } else {
+        setError(err.response?.data?.message || 'Unable to reach server. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -59,18 +67,30 @@ export default function Login() {
               className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
             />
           </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              autoComplete="new-password"
-              required
-              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter password"
+                autoComplete="new-password"
+                required
+                className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3.5 py-2.5 pr-10 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
+
           <button
             type="submit"
             disabled={loading}
@@ -79,6 +99,12 @@ export default function Login() {
             {loading ? 'Signing in...' : 'Authenticate'}
           </button>
         </form>
+
+        <div className="mt-6 pt-4 border-t border-slate-800 text-center">
+          <p className="text-[11px] text-slate-500">
+            Demo Recruiter: <span className="text-slate-300">recruiter@test.com</span> / <span className="text-slate-300">YourDemoPass</span>
+          </p>
+        </div>
       </div>
     </div>
   );

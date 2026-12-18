@@ -18,23 +18,22 @@ const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8081/api';
 export default function Dashboard() {
   const navigate = useNavigate();
   const token = localStorage.getItem('jwt_token');
+  const recruiterName = localStorage.getItem('recruiter_name') || 'Recruiter';
 
-  // Candidate Data & Filtering
   const [candidates, setCandidates] = useState([]);
   const [skillFilter, setSkillFilter] = useState('');
   const [minExpFilter, setMinExpFilter] = useState('');
 
-  // Upload Form
   const [candName, setCandName] = useState('');
   const [candEmail, setCandEmail] = useState('');
   const [file, setFile] = useState(null);
   const [uploadLoading, setUploadLoading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState(null);
 
-  // Job Matching
   const [selectedCandId, setSelectedCandId] = useState('');
   const [jobDescription, setJobDescription] = useState('');
   const [matchResult, setMatchResult] = useState(null);
+  const [matchError, setMatchError] = useState('');
   const [matchLoading, setMatchLoading] = useState(false);
 
   const authHeader = () => ({
@@ -43,7 +42,15 @@ export default function Dashboard() {
 
   const handleLogout = () => {
     localStorage.removeItem('jwt_token');
+    localStorage.removeItem('recruiter_name');
     navigate('/login');
+  };
+
+  const formatExperience = (years) => {
+    const exp = Number(years || 0);
+    if (exp <= 0) return 'Fresher';
+    if (exp === 1) return '1 yr';
+    return `${exp} yrs`;
   };
 
   const loadCandidates = async (skill = skillFilter, minExp = minExpFilter) => {
@@ -53,13 +60,7 @@ export default function Dashboard() {
         url = `${API_BASE}/resumes/search?skill=${encodeURIComponent(skill)}&minExp=${minExp || 0}`;
       }
       const res = await axios.get(url, authHeader());
-      const validCandidates = (res.data || []).filter(
-        (c) =>
-          c.extractedSkills &&
-          !c.extractedSkills.includes('Parsing Error') &&
-          !c.extractedSkills.includes('Parsing Unavailable')
-      );
-      setCandidates(validCandidates);
+      setCandidates(res.data || []);
     } catch (err) {
       if (err.response?.status === 403 || err.response?.status === 401) {
         handleLogout();
@@ -93,7 +94,7 @@ export default function Dashboard() {
       const res = await axios.post(`${API_BASE}/resumes/upload`, formData, authHeader());
       setUploadMessage({
         type: 'success',
-        text: `Candidate profile created successfully! Profile ID: ${res.data.profileId}`
+        text: `Candidate profile saved successfully!${res.data?.profileId ? ` (ID: ${res.data.profileId})` : ''}`
       });
       setCandName('');
       setCandEmail('');
@@ -104,9 +105,13 @@ export default function Dashboard() {
 
       loadCandidates();
     } catch (err) {
+      const msg =
+        typeof err.response?.data === 'string'
+          ? err.response.data
+          : err.response?.data?.message || err.message;
       setUploadMessage({
         type: 'error',
-        text: 'Upload failed: ' + (err.response?.data?.message || err.response?.data || err.message)
+        text: `Upload failed: ${msg}`
       });
     } finally {
       setUploadLoading(false);
@@ -115,11 +120,12 @@ export default function Dashboard() {
 
   const handleMatch = async () => {
     if (!selectedCandId || !jobDescription.trim()) {
-      return alert('Select a candidate profile and paste a job description.');
+      return setMatchError('Select a candidate profile and paste a job description.');
     }
 
     setMatchLoading(true);
     setMatchResult(null);
+    setMatchError('');
 
     try {
       const res = await axios.post(
@@ -132,7 +138,11 @@ export default function Dashboard() {
       );
       setMatchResult(res.data);
     } catch (err) {
-      alert('Job match evaluation failed: ' + (err.response?.data?.message || err.message));
+      const msg =
+        typeof err.response?.data === 'string'
+          ? err.response.data
+          : err.response?.data?.message || err.message;
+      setMatchError(`Job match evaluation failed: ${msg}`);
     } finally {
       setMatchLoading(false);
     }
@@ -140,7 +150,6 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col font-sans">
-      {/* Top Navbar */}
       <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -154,9 +163,8 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-4">
-            <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-3 py-1 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              Recruiter Active
+            <span className="text-xs font-medium text-slate-300 bg-slate-900 border border-slate-800 px-3 py-1 rounded-full">
+              {recruiterName}
             </span>
             <button
               onClick={handleLogout}
@@ -169,11 +177,8 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-6 space-y-6">
-        {/* Top Row: AI Parsing & ATS Job Match */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Upload Card */}
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4 text-indigo-400">
@@ -188,7 +193,7 @@ export default function Dashboard() {
                     type="text"
                     value={candName}
                     onChange={(e) => setCandName(e.target.value)}
-                    placeholder="e.g. John Doe"
+                    placeholder="e.g. Aarav Sharma"
                     required
                     className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
                   />
@@ -199,7 +204,7 @@ export default function Dashboard() {
                     type="email"
                     value={candEmail}
                     onChange={(e) => setCandEmail(e.target.value)}
-                    placeholder="e.g. john.doe@example.com"
+                    placeholder="e.g. aarav@example.com"
                     required
                     className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
                   />
@@ -210,10 +215,15 @@ export default function Dashboard() {
                     id="pdf-file-input"
                     type="file"
                     accept="application/pdf"
-                    onChange={(e) => setFile(e.target.files[0])}
+                    onChange={(e) => setFile(e.target.files[0] || null)}
                     required
                     className="w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-slate-800 file:text-indigo-400 hover:file:bg-slate-700 cursor-pointer"
                   />
+                  {file && (
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      Selected: {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                    </p>
+                  )}
                 </div>
                 <button
                   type="submit"
@@ -243,7 +253,6 @@ export default function Dashboard() {
             )}
           </div>
 
-          {/* ATS Job Match Card */}
           <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-4 text-emerald-400">
@@ -256,13 +265,17 @@ export default function Dashboard() {
                   <label className="block text-xs font-medium text-slate-400 mb-1">Select Candidate Profile</label>
                   <select
                     value={selectedCandId}
-                    onChange={(e) => setSelectedCandId(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedCandId(e.target.value);
+                      setMatchResult(null);
+                      setMatchError('');
+                    }}
                     className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500 transition"
                   >
                     <option value="">Choose profile to match...</option>
                     {candidates.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.candidateName} (ID: {c.id})
+                        {c.candidateName}
                       </option>
                     ))}
                   </select>
@@ -273,8 +286,12 @@ export default function Dashboard() {
                   <textarea
                     rows="3"
                     value={jobDescription}
-                    onChange={(e) => setJobDescription(e.target.value)}
-                    placeholder="Paste target job requirements (e.g. Java, Spring Boot, MySQL, Docker, React)..."
+                    onChange={(e) => {
+                      setJobDescription(e.target.value);
+                      setMatchResult(null);
+                      setMatchError('');
+                    }}
+                    placeholder="Paste target job requirements (e.g. Java, Spring Boot, MySQL, REST APIs)..."
                     className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition"
                   />
                 </div>
@@ -288,6 +305,13 @@ export default function Dashboard() {
                 </button>
               </div>
             </div>
+
+            {matchError && (
+              <div className="mt-4 p-3 rounded-lg bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{matchError}</span>
+              </div>
+            )}
 
             {matchResult && (
               <div className="mt-4 p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
@@ -341,7 +365,6 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Candidate Talent Pool Table */}
         <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 shadow-sm space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-2 text-indigo-400">
@@ -363,6 +386,7 @@ export default function Dashboard() {
 
               <input
                 type="number"
+                min="0"
                 placeholder="Min Exp"
                 value={minExpFilter}
                 onChange={(e) => setMinExpFilter(e.target.value)}
@@ -389,7 +413,7 @@ export default function Dashboard() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-900 text-slate-400 font-semibold uppercase tracking-wider border-b border-slate-800">
                 <tr>
-                  <th className="px-4 py-3">ID</th>
+                  <th className="px-4 py-3">#</th>
                   <th className="px-4 py-3">Candidate</th>
                   <th className="px-4 py-3">Experience</th>
                   <th className="px-4 py-3">Extracted Skills</th>
@@ -404,34 +428,36 @@ export default function Dashboard() {
                     </td>
                   </tr>
                 ) : (
-                  candidates.map((candidate) => (
+                  candidates.map((candidate, index) => (
                     <tr key={candidate.id} className="hover:bg-slate-900/40 transition">
-                      <td className="px-4 py-3 font-mono text-slate-500">{candidate.id}</td>
+                      <td className="px-4 py-3 font-mono text-slate-500">{index + 1}</td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-white">{candidate.candidateName}</div>
                         <div className="text-slate-400 text-[11px]">{candidate.candidateEmail}</div>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <span className="bg-slate-800 text-slate-300 px-2 py-0.5 rounded text-[11px]">
-                          {candidate.yearsOfExperience || 0} yrs
+                          {formatExperience(candidate.yearsOfExperience)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1 max-w-md">
-                          {(candidate.extractedSkills || '').split(',').map((skill, idx) =>
-                            skill.trim() ? (
+                          {(candidate.extractedSkills || '')
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                            .map((skill, idx) => (
                               <span
                                 key={idx}
                                 className="bg-slate-800 border border-slate-700/60 text-slate-300 text-[11px] px-2 py-0.5 rounded"
                               >
-                                {skill.trim()}
+                                {skill}
                               </span>
-                            ) : null
-                          )}
+                            ))}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-400 max-w-xs truncate">
-                        {candidate.education || 'N/A'}
+                        {candidate.education || 'Not specified'}
                       </td>
                     </tr>
                   ))
